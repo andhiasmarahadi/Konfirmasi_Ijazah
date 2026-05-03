@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sistem Verifikasi Data Siswa - SMPN 1 Dawan</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/js/all.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap');
+        
+        body {
+            font-family: 'Poppins', sans-serif;
+            background-color: #f3f4f6;
+            user-select: none;
+        }
+
+        .glass-morphism {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+
+        .loader {
+            border-top-color: #3b82f6;
+            animation: spinner 1.5s linear infinite;
+        }
+
+        @keyframes spinner {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        #blogger-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 9999;
+            background: #f3f4f6;
+            overflow-y: auto;
+        }
+    </style>
+</head>
+<body oncontextmenu="return false;">
+
+<div id="blogger-overlay">
+    <div id="app" class="p-4 md:p-8">
+        <!-- Loading Screen -->
+        <div id="loading-screen" class="hidden fixed inset-0 bg-black bg-opacity-50 z-[10000] flex items-center justify-center">
+            <div class="bg-white p-6 rounded-lg shadow-xl flex flex-col items-center">
+                <div class="loader ease-linear rounded-full border-4 border-t-4 border-gray-200 h-12 w-12 mb-4"></div>
+                <p class="text-gray-700 font-medium">Memproses data...</p>
+            </div>
+        </div>
+
+        <!-- Main Content -->
+        <div id="main-content" class="max-w-6xl mx-auto">
+            <div class="text-center mb-8">
+                <img src="https://i.ibb.co.com/DPQsmGBk/logo-smpn1dawan.png" alt="Logo SMPN 1 Dawan" class="h-24 mx-auto mb-4 drop-shadow-md">
+                <h1 class="text-2xl font-bold text-blue-900">SMP NEGERI 1 DAWAN</h1>
+                <p class="text-gray-600">Sistem Konfirmasi Data Siswa</p>
+            </div>
+
+            <div id="view-container">
+                <!-- Views loaded here -->
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+// --- CONFIGURATION ---
+const IS_PREVIEW = false; 
+const GAS_URL = "https://script.google.com/macros/s/AKfycbyarkYIbwEMj_wUHn6JrNg2LF_FTtRabw8dxyx4JrREQFY5FS3qPKAOD-QtgdgIACWXyg/exec";
+
+// --- INITIAL STATE ---
+let currentUser = null;
+let userRole = null;
+let allSiswaData = [];
+let adminPass = "50102335";
+
+const DUMMY_DATA = [
+    { nisn: "12345", nama: "Budi Santoso", tempat_lahir: "Klungkung", tanggal_lahir: "2010-05-15", kelas: "9A", status: "Belum" },
+    { nisn: "67890", nama: "Siti Aminah", tempat_lahir: "Dawan", tanggal_lahir: "2010-08-20", kelas: "9B", status: "Sesuai" },
+    { nisn: "11223", nama: "I Wayan Gede", tempat_lahir: "Semarapura", tanggal_lahir: "2011-01-10", kelas: "9C", status: "Tidak Sesuai" }
+];
+
+window.onload = () => {
+    if(IS_PREVIEW) allSiswaData = [...DUMMY_DATA];
+    showLoginSiswa();
+};
+
+// --- UTILS ---
+function render(html) {
+    document.getElementById('view-container').innerHTML = html;
+}
+
+function showLoader(show) {
+    document.getElementById('loading-screen').classList.toggle('hidden', !show);
+}
+
+function notify(msg, type = 'success') {
+    const Toast = Swal.mixin({
+        toast: true,
+        position: 'top-end',
+        showConfirmButton: false,
+        timer: 3000,
+        timerProgressBar: true
+    });
+    Toast.fire({ icon: type, title: msg });
+}
+
+// --- VIEWS ---
+function showLoginSiswa() {
+    render(`
+        <div class="max-w-md mx-auto glass-morphism p-8 rounded-2xl shadow-2xl border border-blue-100">
+            <h2 class="text-xl font-semibold text-center mb-6 text-gray-800">Login Siswa</h2>
+            <div class="space-y-4">
+                <input type="text" id="l-user" placeholder="Username (NISN)" class="w-full px-4 py-3 rounded-xl border border-gray-300 outline-none focus:ring-2 focus:ring-blue-500">
+                <input type="password" id="l-pass" placeholder="Password (NISN)" class="w-full px-4 py-3 rounded-xl border border-gray-300 outline-none focus:ring-2 focus:ring-blue-500">
+                <button onclick="handleLoginSiswa()" class="w-full bg-blue-600 text-white font-bold py-3 rounded-xl shadow-lg hover:bg-blue-700 transition-all">Masuk Sekarang</button>
+                <div class="pt-4 border-t text-center">
+                    <a href="#" onclick="showLoginAdmin()" class="text-sm text-blue-500 font-medium">Halaman Khusus Admin</a>
+                </div>
+            </div>
+        </div>
+    `);
+}
+
+function showLoginAdmin() {
+    render(`
+        <div class="max-w-md mx-auto glass-morphism p-8 rounded-2xl shadow-2xl border border-red-100">
+            <div class="text-center mb-6">
+                <i class="fas fa-user-tie text-5xl text-blue-600 mb-4"></i>
+                <h2 class="text-lg font-bold text-gray-800">Login Admin Pak Andhi</h2>
+            </div>
+            <div class="space-y-4">
+                <input type="password" id="admin-p" placeholder="Password Admin" class="w-full px-4 py-3 rounded-xl border border-gray-300 outline-none focus:ring-2 focus:ring-blue-500 text-center">
+                <button onclick="handleLoginAdmin()" class="w-full bg-gray-800 text-white font-bold py-3 rounded-xl shadow-lg hover:bg-black transition-all">Buka Dashboard</button>
+                <button onclick="showLoginSiswa()" class="w-full text-gray-500 text-sm hover:underline">Kembali</button>
+            </div>
+        </div>
+    `);
+}
+
+function showDashboardSiswa(data) {
+    const statusColor = data.status === 'Sesuai' ? 'text-green-600' : (data.status === 'Tidak Sesuai' ? 'text-red-600' : 'text-gray-500');
+    render(`
+        <div class="max-w-2xl mx-auto glass-morphism p-8 rounded-2xl shadow-xl">
+            <div class="flex justify-between items-center mb-6">
+                <h2 class="text-xl font-bold text-blue-900">Data Diri Anda</h2>
+                <button onclick="logout()" class="text-red-500 hover:text-red-700"><i class="fas fa-sign-out-alt"></i> Keluar</button>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-8 bg-blue-50 p-6 rounded-xl text-sm">
+                <div><p class="text-gray-500 font-bold">NISN</p><p class="text-lg font-semibold">${data.nisn}</p></div>
+                <div><p class="text-gray-500 font-bold">NAMA LENGKAP</p><p class="text-lg font-semibold">${data.nama}</p></div>
+                <div><p class="text-gray-500 font-bold">TEMPAT LAHIR</p><p class="text-lg font-semibold">${data.tempat_lahir}</p></div>
+                <div><p class="text-gray-500 font-bold">TANGGAL LAHIR</p><p class="text-lg font-semibold">${data.tanggal_lahir}</p></div>
+                <div><p class="text-gray-500 font-bold">KELAS</p><p class="text-lg font-semibold">${data.kelas}</p></div>
+                <div><p class="text-gray-500 font-bold">STATUS VERIFIKASI</p><p class="text-lg font-bold ${statusColor}">${data.status}</p></div>
+            </div>
+            <div class="border-t pt-6 text-center">
+                <p class="mb-4 font-medium text-gray-700">Apakah data di atas sudah sesuai dengan ijazah?</p>
+                <div class="flex justify-center gap-6 mb-6">
+                    <label class="cursor-pointer flex items-center bg-white px-4 py-2 rounded-lg border hover:border-blue-500"><input type="radio" name="st" value="Sesuai" ${data.status==='Sesuai'?'checked':''} class="mr-2"> Sesuai</label>
+                    <label class="cursor-pointer flex items-center bg-white px-4 py-2 rounded-lg border hover:border-red-500"><input type="radio" name="st" value="Tidak Sesuai" ${data.status==='Tidak Sesuai'?'checked':''} class="mr-2"> Tidak Sesuai</label>
+                </div>
+                <button onclick="submitKonfirmasiSiswa()" class="w-full bg-green-600 text-white font-bold py-3 rounded-xl hover:bg-green-700 transition-all shadow-md">Simpan Konfirmasi</button>
+            </div>
+        </div>
+    `);
+}
+
+function showDashboardAdmin(filter = 'Total') {
+    const stats = {
+        total: allSiswaData.length,
+        sesuai: allSiswaData.filter(s => s.status === 'Sesuai').length,
+        tidak: allSiswaData.filter(s => s.status === 'Tidak Sesuai').length,
+        belum: allSiswaData.filter(s => s.status === 'Belum').length
+    };
+    
+    let display = allSiswaData;
+    if(filter !== 'Total') display = allSiswaData.filter(s => s.status === filter);
+
+    render(`
+        <div class="space-y-6">
+            <div class="flex justify-between items-center bg-white p-6 rounded-2xl shadow border-l-8 border-blue-600">
+                <h2 class="text-2xl font-bold">Halo, Pak Andhi! 😎</h2>
+                <div class="flex gap-2">
+                    <button onclick="adminChangePassword()" class="bg-gray-100 px-4 py-2 rounded-lg text-sm font-semibold hover:bg-gray-200"><i class="fas fa-key"></i> Ganti Password</button>
+                    <button onclick="logout()" class="bg-red-50 text-red-600 px-4 py-2 rounded-lg text-sm font-semibold hover:bg-red-100">Keluar</button>
+                </div>
+            </div>
+            
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+                <div onclick="showDashboardAdmin('Total')" class="cursor-pointer bg-white p-4 rounded-xl shadow border-b-4 border-blue-500 transform hover:scale-105 transition-all">
+                    <p class="text-xs font-bold text-gray-400 uppercase">TOTAL</p><p class="text-2xl font-bold">${stats.total}</p>
+                </div>
+                <div onclick="showDashboardAdmin('Sesuai')" class="cursor-pointer bg-white p-4 rounded-xl shadow border-b-4 border-green-500 transform hover:scale-105 transition-all">
+                    <p class="text-xs font-bold text-green-500 uppercase">SESUAI</p><p class="text-2xl font-bold text-green-600">${stats.sesuai}</p>
+                </div>
+                <div onclick="showDashboardAdmin('Tidak Sesuai')" class="cursor-pointer bg-white p-4 rounded-xl shadow border-b-4 border-red-500 transform hover:scale-105 transition-all">
+                    <p class="text-xs font-bold text-red-500 uppercase">TIDAK</p><p class="text-2xl font-bold text-red-600">${stats.tidak}</p>
+                </div>
+                <div onclick="showDashboardAdmin('Belum')" class="cursor-pointer bg-white p-4 rounded-xl shadow border-b-4 border-yellow-500 transform hover:scale-105 transition-all">
+                    <p class="text-xs font-bold text-yellow-500 uppercase">BELUM</p><p class="text-2xl font-bold text-yellow-600">${stats.belum}</p>
+                </div>
+            </div>
+
+            <div class="flex flex-wrap justify-between items-center bg-white p-4 rounded-xl shadow gap-4">
+                <div class="flex gap-2">
+                    <button onclick="showSiswaForm()" class="bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-bold shadow hover:bg-blue-700">Tambah Siswa</button>
+                    <label class="bg-green-600 text-white px-4 py-2 rounded-lg text-sm font-bold cursor-pointer shadow hover:bg-green-700">Impor Excel<input type="file" class="hidden" onchange="handleExcelUpload(this)"></label>
+                </div>
+                <div class="flex gap-2">
+                    <button onclick="downloadTemplate()" class="bg-gray-200 px-4 py-2 rounded-lg text-sm font-bold hover:bg-gray-300">Download Template</button>
+                    <button onclick="exportExcel('${filter}')" class="bg-indigo-600 text-white px-4 py-2 rounded-lg text-sm font-bold shadow hover:bg-indigo-700">Rekap Data (${filter})</button>
+                </div>
+                <input type="text" placeholder="Cari NISN atau Nama..." onkeyup="searchTable(this.value)" class="border px-3 py-2 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-400 w-full md:w-auto">
+            </div>
+
+            <div class="bg-white rounded-xl shadow overflow-hidden">
+                <table class="w-full text-left text-sm" id="main-table">
+                    <thead class="bg-gray-50 text-xs uppercase text-gray-500 font-bold">
+                        <tr><th class="p-4">NISN</th><th class="p-4">Nama</th><th class="p-4">Kelas</th><th class="p-4 text-center">Status</th><th class="p-4 text-center">Aksi</th></tr>
+                    </thead>
+                    <tbody class="divide-y">
+                        ${display.map(s => `
+                            <tr class="hover:bg-gray-50 transition-colors">
+                                <td class="p-4 font-bold">${s.nisn}</td><td class="p-4">${s.nama}</td><td class="p-4">${s.kelas}</td>
+                                <td class="p-4 text-center"><span class="px-2 py-1 rounded-full text-[10px] font-bold ${s.status==='Sesuai'?'bg-green-100 text-green-700':(s.status==='Tidak Sesuai'?'bg-red-100 text-red-700':'bg-yellow-100 text-yellow-700')}">${s.status}</span></td>
+                                <td class="p-4 text-center">
+                                    <button onclick="editSiswa('${s.nisn}')" class="text-blue-500 p-2 hover:bg-blue-50 rounded-lg" title="Edit Data"><i class="fas fa-edit"></i></button>
+                                    <button onclick="deleteSiswa('${s.nisn}')" class="text-red-500 p-2 hover:bg-red-50 rounded-lg" title="Hapus Data"><i class="fas fa-trash"></i></button>
+                                </td>
+                            </tr>
+                        `).join('')}
+                        ${display.length === 0 ? '<tr><td colspan="5" class="p-8 text-center text-gray-400">Tidak ada data untuk ditampilkan</td></tr>' : ''}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    `);
+}
+
+// --- CORE LOGIC ---
+
+function handleLoginSiswa() {
+    const u = document.getElementById('l-user').value;
+    const p = document.getElementById('l-pass').value;
+    if(!u || !p) return notify('Isi NISN!', 'warning');
+    
+    showLoader(true);
+    setTimeout(() => {
+        showLoader(false);
+        const s = allSiswaData.find(x => x.nisn === u && x.nisn === p);
+        if(s) {
+            currentUser = s; userRole = 'siswa';
+            notify('Berhasil masuk! Halo ' + s.nama);
+            showDashboardSiswa(s);
+        } else {
+            notify('NISN atau Password Salah!', 'error');
+        }
+    }, 600);
+}
+
+function handleLoginAdmin() {
+    const p = document.getElementById('admin-p').value;
+    if(p === adminPass) {
+        userRole = 'admin';
+        notify('Selamat Datang Pak Andhi!');
+        showDashboardAdmin();
+    } else {
+        notify('Password Admin Salah!', 'error');
+    }
+}
+
+function submitKonfirmasiSiswa() {
+    const st = document.querySelector('input[name="st"]:checked')?.value;
+    if(!st) return notify('Harap pilih status kesesuaian data!', 'warning');
+    
+    showLoader(true);
+    setTimeout(() => {
+        currentUser.status = st;
+        const idx = allSiswaData.findIndex(x => x.nisn === currentUser.nisn);
+        if(idx > -1) allSiswaData[idx].status = st;
+        
+        showLoader(false);
+        notify('Terima kasih, konfirmasi Anda telah disimpan!');
+        showDashboardSiswa(currentUser);
+    }, 600);
+}
+
+// --- ADMIN FUNCTIONS ---
+
+function adminChangePassword() {
+    Swal.fire({
+        title: 'Ubah Password Admin',
+        text: 'Masukkan password baru yang mudah diingat',
+        input: 'password',
+        inputPlaceholder: 'Password Baru',
+        showCancelButton: true,
+        confirmButtonText: 'Simpan',
+        cancelButtonText: 'Batal'
+    }).then(res => {
+        if(res.isConfirmed && res.value) {
+            adminPass = res.value;
+            notify('Password Admin berhasil diperbarui!');
+        }
+    });
+}
+
+function showSiswaForm(data = null) {
+    Swal.fire({
+        title: data ? 'Edit Data Siswa' : 'Tambah Siswa Baru',
+        html: `
+            <div class="text-left">
+                <label class="text-xs font-bold text-gray-400">NISN (Sebagai Username & Password)</label>
+                <input id="sw-nisn" class="swal2-input !mt-1" placeholder="NISN" value="${data?data.nisn:''}" ${data?'disabled':''}>
+                <label class="text-xs font-bold text-gray-400">Nama Lengkap Siswa</label>
+                <input id="sw-nama" class="swal2-input !mt-1" placeholder="Nama Lengkap" value="${data?data.nama:''}">
+                <label class="text-xs font-bold text-gray-400">Kelas</label>
+                <input id="sw-kelas" class="swal2-input !mt-1" placeholder="Kelas" value="${data?data.kelas:''}">
+                <label class="text-xs font-bold text-gray-400">Tempat Lahir</label>
+                <input id="sw-tpt" class="swal2-input !mt-1" placeholder="Tempat Lahir" value="${data?data.tempat_lahir:''}">
+                <label class="text-xs font-bold text-gray-400">Tanggal Lahir</label>
+                <input id="sw-tgl" class="swal2-input !mt-1" type="date" value="${data?data.tanggal_lahir:''}">
+            </div>
+        `,
+        showCancelButton: true,
+        confirmButtonText: 'Simpan Data',
+        preConfirm: () => ({
+            nisn: document.getElementById('sw-nisn').value,
+            nama: document.getElementById('sw-nama').value,
+            kelas: document.getElementById('sw-kelas').value,
+            tempat_lahir: document.getElementById('sw-tpt').value,
+            tanggal_lahir: document.getElementById('sw-tgl').value,
+            status: data ? data.status : 'Belum'
+        })
+    }).then(res => {
+        if(res.isConfirmed) {
+            const obj = res.value;
+            if(!obj.nisn || !obj.nama) return notify('NISN dan Nama wajib diisi!', 'error');
+            
+            showLoader(true);
+            setTimeout(() => {
+                const idx = allSiswaData.findIndex(x => x.nisn === obj.nisn);
+                if(idx > -1) {
+                    allSiswaData[idx] = obj;
+                    notify('Data siswa ' + obj.nama + ' berhasil diperbarui!');
+                } else {
+                    allSiswaData.push(obj);
+                    notify('Siswa baru berhasil ditambahkan!');
+                }
+                
+                showLoader(false);
+                showDashboardAdmin();
+            }, 500);
+        }
+    });
+}
+
+function editSiswa(nisn) {
+    const s = allSiswaData.find(x => x.nisn === nisn);
+    if(s) showSiswaForm(s);
+}
+
+function deleteSiswa(nisn) {
+    Swal.fire({
+        title: 'Hapus Data Siswa?',
+        text: 'Data NISN ' + nisn + ' akan dihapus secara permanen!',
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonColor: '#d33',
+        confirmButtonText: 'Ya, Hapus Data',
+        cancelButtonText: 'Batal'
+    }).then(res => {
+        if(res.isConfirmed) {
+            showLoader(true);
+            setTimeout(() => {
+                allSiswaData = allSiswaData.filter(x => x.nisn !== nisn);
+                showLoader(false);
+                notify('Data siswa berhasil dihapus dari sistem!');
+                showDashboardAdmin();
+            }, 500);
+        }
+    });
+}
+
+function handleExcelUpload(input) {
+    const file = input.files[0];
+    if(!file) return;
+    const reader = new FileReader();
+    reader.onload = (e) => {
+        const d = new Uint8Array(e.target.result);
+        const wb = XLSX.read(d, {type: 'array'});
+        const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]]);
+        const formatted = rows.map(r => ({
+            nisn: String(r.NISN || ''), nama: r.Nama_Siswa || r.Nama || '', kelas: r.Kelas || '',
+            tempat_lahir: r.Tempat_Lahir || r.Tempat || '', tanggal_lahir: r.Tanggal_Lahir || r.Tanggal || '', status: 'Belum'
+        })).filter(x => x.nisn !== '');
+        
+        allSiswaData = [...allSiswaData, ...formatted];
+        notify('Berhasil mengimpor ' + formatted.length + ' data siswa!');
+        showDashboardAdmin();
+    };
+    reader.readAsArrayBuffer(file);
+}
+
+function downloadTemplate() {
+    const ws = XLSX.utils.json_to_sheet([{ NISN: "12345", Nama_Siswa: "Nama Lengkap", Tempat_Lahir: "Klungkung", Tanggal_Lahir: "2010-01-01", Kelas: "9A" }]);
+    const wb = XLSX.utils.book_new(); 
+    XLSX.utils.book_append_sheet(wb, ws, "Siswa");
+    XLSX.writeFile(wb, "Template_Impor_Siswa.xlsx");
+    notify('Template berhasil diunduh!');
+}
+
+function exportExcel(f) {
+    let d = allSiswaData;
+    if(f !== 'Total') d = allSiswaData.filter(s => s.status === f);
+    if(d.length === 0) return notify('Tidak ada data untuk diekspor!', 'warning');
+    
+    const ws = XLSX.utils.json_to_sheet(d);
+    const wb = XLSX.utils.book_new(); 
+    XLSX.utils.book_append_sheet(wb, ws, "Rekapan");
+    XLSX.writeFile(wb, `Rekapan_Verifikasi_${f}.xlsx`);
+    notify('Laporan rekapan berhasil dibuat!');
+}
+
+function searchTable(q) {
+    const rows = document.querySelectorAll('#main-table tbody tr');
+    rows.forEach(r => r.style.display = r.innerText.toLowerCase().includes(q.toLowerCase()) ? '' : 'none');
+}
+
+function logout() {
+    currentUser = null; userRole = null;
+    notify('Anda telah keluar dari sistem', 'info');
+    showLoginSiswa();
+}
+</script>
+</body>
+</html>
